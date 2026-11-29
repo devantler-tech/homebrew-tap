@@ -2,7 +2,7 @@
 # Hermetic regression tests for scripts/bump-casks.sh. `brew` and `gh` are stubs on PATH, so
 # nothing reaches the network, Homebrew or GitHub.
 # Checks are eval'd strings, so their variables expand at check time, not here.
-# shellcheck disable=SC2016,SC2034
+# shellcheck disable=SC2016,SC2034,SC2329
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -58,6 +58,10 @@ case "\$*" in
   "api repos/o/r/pulls?head=o:bump-ksail-desktop-"*"&state=all "*) echo "\${GH_DESKTOP_PRS:-[]}" ;;
   "api repos/o/r/pulls?head=o:bump-ksail-pair-"*"&state=all "*) echo "\${GH_RECOVERY_PRS:-[]}" ;;
   "api repos/o/r/pulls?head=o:"*"&state=all "*) [ "\${GH_PRS_EXIT:-0}" = 0 ] || exit 1; echo "\${GH_PRS:-[]}" ;;
+  "api repos/o/r/pulls?head=o:"*"&state=open --jq .[0].number"*) echo "\${GH_NEWER-12}" ;;
+  "api --paginate repos/o/r/pulls?state=open"*) [ "\${GH_OPEN_EXIT:-0}" = 0 ] || exit 1; printf '%s\n' "\${GH_OPEN:-}" ;;
+  "api --paginate repos/o/r/pulls/"*"/commits"*) printf '%s\n' "\${GH_COMMIT_AUTHORS-botantler-1[bot]}" ;;
+  "pr close "*) [ "\${GH_CLOSE_EXIT:-0}" = 0 ] ;;
   "api repos/o/r/pulls?head=o:"*"&state=open "*) echo PR_kwNODE ;;
   "api graphql --input -"*)
     cat >"$root/commit.json"
@@ -228,5 +232,58 @@ root="$(pair_fixture pair-adapted "$pair")"
 status=0; run "$root" GH_BRANCH_EXISTS=1 GH_ADAPTED=1 || status=$?
 check "a remote cask adaptation is preserved rather than overwritten" \
   '[ "$status" = 1 ] && [ ! -f "$root/commit.json" ] && ! grep -q "pr create\|enablePullRequestAutoMerge" "$root/calls"'
+
+
+# An update that a newer release made unmergeable is closed, and nothing else is (#2608).
+pr() { printf '{"number":%s,"ref":"%s","from":"%s","login":"%s"}\n' "$1" "$2" "${3-o/r}" "${4-botantler-2[bot]}"; }
+closed() { sed -n 's/^gh pr close \([0-9]*\) .*/\1/p' "$root/calls" | tr '\n' ' '; }
+open="$(
+  pr 1 bump-ksail-1.9.9
+  pr 2 bump-ksail-1.10.0
+  pr 3 bump-ksail-2.0.0
+  pr 4 bump-ksail-10.0.0
+  pr 5 bump-ksail-desktop-1.9.9
+  pr 6 bump-ksail-pair-1.9.9
+  pr 7 bump-ksail-1.9.9 fork/r
+  pr 8 bump-ksail-1.9.9 o/r someone
+  pr 9 bump-world-at-ruin-1.9.9
+  pr 10 my-bump-ksail-1.9.9
+  pr 11 bump-ksail-next
+)"
+root="$(pair_fixture superseded "$pair")"
+status=0; run "$root" GH_OPEN="$open" || status=$?
+check "every older update of the same Cask is closed, and only those" '[ "$status" = 0 ] && [ "$(closed)" = "1 2 5 6 " ]'
+check "the close names the newer pull request" 'grep -q "^gh pr close 1 --repo o/r --comment Superseded by #12, which updates this Cask to v2.0.0.$" "$root/calls"'
+check "the newer pull request exists before an older one is closed" \
+  '[ "$(grep -n "^gh pr create" "$root/calls" | cut -d: -f1)" -lt "$(grep -n "^gh pr close" "$root/calls" | head -1 | cut -d: -f1)" ]'
+
+war='[{"cask":"world-at-ruin","version":{"current":"1.0.0","latest":"2.0.0","outdated":true}}]'
+root="$(pair_fixture superseded-single "$war")"
+status=0; run "$root" GH_OPEN="$open" || status=$?
+check "a single Cask closes only its own older update and is still armed" '[ "$status" = 0 ] && [ "$(closed)" = "9 " ] && grep -q enablePullRequestAutoMerge "$root/calls"'
+
+root="$(pair_fixture superseded-adapted "$pair")"
+status=0; run "$root" GH_OPEN="$(pr 1 bump-ksail-1.9.9)" GH_COMMIT_AUTHORS=$'botantler-1[bot]\nsomeone' || status=$?
+check "an older update carrying someone else's commit stays open" '[ "$status" = 0 ] && [ -z "$(closed)" ] && grep -q "#1: leaving it open" "$root/out"'
+
+root="$(pair_fixture superseded-unread-commits "$pair")"
+status=0; run "$root" GH_OPEN="$(pr 1 bump-ksail-1.9.9)" GH_COMMIT_AUTHORS= || status=$?
+check "an older update with no readable commits stays open" '[ -z "$(closed)" ]'
+
+root="$(pair_fixture superseded-no-newer "$pair")"
+status=0; run "$root" GH_OPEN="$open" GH_NEWER= || status=$?
+check "nothing is closed when the newer pull request is not open" '[ "$status" = 1 ] && [ -z "$(closed)" ]'
+
+root="$(pair_fixture superseded-list "$pair")"
+status=0; run "$root" GH_OPEN_EXIT=1 || status=$?
+check "an unreadable pull request list closes nothing and fails the run" '[ "$status" = 1 ] && [ -z "$(closed)" ] && grep -q "could not close the updates" "$root/out"'
+
+root="$(pair_fixture superseded-close-fails "$war")"
+status=0; run "$root" GH_OPEN="$open" GH_CLOSE_EXIT=1 || status=$?
+check "a failed close fails the run but still arms the newer update" '[ "$status" = 1 ] && grep -q enablePullRequestAutoMerge "$root/calls"'
+
+root="$(pair_fixture superseded-rejected "$pair")"
+status=0; run "$root" GH_OPEN="$open" GH_PRS='[{"state":"closed","merged_at":null}]' || status=$?
+check "a version a person closed supersedes nothing" '[ "$status" = 0 ] && [ -z "$(closed)" ]'
 
 exit "$fail"

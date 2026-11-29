@@ -25,6 +25,34 @@ git -C "$tap_dir" diff --quiet HEAD -- Casks/ || {
 # shellcheck disable=SC2016 # $id is a GraphQL variable, not a shell one.
 arm_auto_merge='mutation($id: ID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: SQUASH}) { clientMutationId } }'
 
+# close_superseded <cask> <version> <newer branch>: close this updater's own open pull requests
+# for older versions of the Cask (#2608). They can never pass the livecheck audit again, and the
+# version only moves forward, so a close here never stops a bump anyone still wants. A pull
+# request that carries someone else's commit is left open for them.
+close_superseded() {
+  local cask=$1 version=$2 branch=$3 newer open older number authors
+  newer="$(gh api "repos/$repo/pulls?head=${repo%%/*}:$branch&state=open" --jq '.[0].number // empty')" || return 1
+  [[ "$newer" =~ ^[0-9]+$ ]] || return 1
+  open="$(gh api --paginate "repos/$repo/pulls?state=open&per_page=100" \
+    --jq '.[] | {number, ref: .head.ref, from: .head.repo.full_name, login: .user.login}')" || return 1
+  older="$(jq -r --arg repo "$repo" --arg cask "$cask" --arg version "$version" '
+    def parts: split(".") | map(tonumber);
+    ($cask + if $cask == "ksail" then "(-pair|-desktop)?" else "" end) as $name |
+    select(.from == $repo and (.login == "botantler-1[bot]" or .login == "botantler-2[bot]")) |
+    (.ref | capture("^bump-" + $name + "-(?<old>[0-9]+([.][0-9]+)*)$") | .old) as $old |
+    select(($old | parts) < ($version | parts)) | .number' <<<"$open")" || return 1
+  for number in $older; do
+    authors="$(gh api --paginate "repos/$repo/pulls/$number/commits?per_page=100" \
+      --jq '.[] | .author.login // "unknown"')" || return 1
+    if grep -qvxE 'botantler-[12]\[bot\]' <<<"$authors"; then
+      echo "#$number: leaving it open, it carries a commit this updater did not make"
+      continue
+    fi
+    gh pr close "$number" --repo "$repo" \
+      --comment "Superseded by #$newer, which updates this Cask to v$version." || return 1
+  done
+}
+
 status=0
 # No --quiet: with it, Homebrew drops a Cask whose check errors from the JSON instead of
 # reporting it. Homebrew also exits non-zero then, which must not hide the other Casks.
@@ -218,6 +246,10 @@ while IFS=$'\t' read -r cask version; do
     )"
   elif [ "${#members[@]}" -gt 1 ]; then
     gh pr edit "$branch" --repo "$repo" --title "$title"
+  fi
+  if ! close_superseded "$cask" "$version" "$branch"; then
+    echo "::error::could not close the updates $branch supersedes" >&2
+    status=1
   fi
   if [ "${#members[@]}" -gt 1 ]; then
     echo "KSail $version: the paired update requires normal review and a protected merge"

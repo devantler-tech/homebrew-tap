@@ -141,7 +141,7 @@ check "unreadable livecheck output fails" '[ "$status" != 0 ] && ! grep -q "bump
 
 root="$(new_fixture badversion '[{"cask":"ksail","version":{"current":"1.0.0","latest":"2.0.0;rm","outdated":true}}]')"
 status=0; run "$root" || status=$?
-check "an unexpected version is refused" '[ "$status" = 1 ] && ! grep -q "bump-cask-pr\|gh " "$root/calls"'
+check "an unexpected version is refused" '[ "$status" = 1 ] && ! grep -q "bump-cask-pr\|pr create\|pr close\|^gh api -X\|graphql" "$root/calls"'
 
 root="$(new_fixture bumpfail "$outdated")"
 status=0; run "$root" BREW_BUMP_EXIT=1 || status=$?
@@ -233,7 +233,6 @@ status=0; run "$root" GH_BRANCH_EXISTS=1 GH_ADAPTED=1 || status=$?
 check "a remote cask adaptation is preserved rather than overwritten" \
   '[ "$status" = 1 ] && [ ! -f "$root/commit.json" ] && ! grep -q "pr create\|enablePullRequestAutoMerge" "$root/calls"'
 
-
 # An update that a newer release made unmergeable is closed, and nothing else is (#2608).
 pr() { printf '{"number":%s,"ref":"%s","from":"%s","login":"%s"}\n' "$1" "$2" "${3-o/r}" "${4-botantler-2[bot]}"; }
 closed() { sed -n 's/^gh pr close \([0-9]*\) .*/\1/p' "$root/calls" | tr '\n' ' '; }
@@ -285,5 +284,14 @@ check "a failed close fails the run but still arms the newer update" '[ "$status
 root="$(pair_fixture superseded-rejected "$pair")"
 status=0; run "$root" GH_OPEN="$open" GH_PRS='[{"state":"closed","merged_at":null}]' || status=$?
 check "a version a person closed supersedes nothing" '[ "$status" = 0 ] && [ -z "$(closed)" ]'
+
+current='[{"cask":"ksail","version":{"current":"2.0.0","latest":"2.0.0","outdated":false}},{"cask":"world-at-ruin","version":{"current":"1.0.0","latest":"1.0.0","outdated":false}}]'
+root="$(pair_fixture superseded-retry "$current")"
+status=0; run "$root" GH_OPEN="$open" || status=$?
+check "an update left open after its replacement merged is closed on the next run" '[ "$status" = 0 ] && [ "$(closed)" = "1 2 5 6 " ] && grep -q "Superseded: main already has v2.0.0 of this Cask.$" "$root/calls"'
+
+root="$(pair_fixture superseded-retry-fails "$current")"
+status=0; run "$root" GH_OPEN="$open" GH_CLOSE_EXIT=1 || status=$?
+check "a close that keeps failing keeps failing the run" '[ "$status" = 1 ] && grep -q "ksail 2.0.0 on main supersedes" "$root/out"'
 
 exit "$fail"

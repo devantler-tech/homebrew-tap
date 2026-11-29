@@ -25,14 +25,12 @@ git -C "$tap_dir" diff --quiet HEAD -- Casks/ || {
 # shellcheck disable=SC2016 # $id is a GraphQL variable, not a shell one.
 arm_auto_merge='mutation($id: ID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: SQUASH}) { clientMutationId } }'
 
-# close_superseded <cask> <version> <newer branch>: close this updater's own open pull requests
+# close_superseded <cask> <version> <reason>: close this updater's own open pull requests
 # for older versions of the Cask (#2608). They can never pass the livecheck audit again, and the
 # version only moves forward, so a close here never stops a bump anyone still wants. A pull
 # request that carries someone else's commit is left open for them.
 close_superseded() {
-  local cask=$1 version=$2 branch=$3 newer open older number authors
-  newer="$(gh api "repos/$repo/pulls?head=${repo%%/*}:$branch&state=open" --jq '.[0].number // empty')" || return 1
-  [[ "$newer" =~ ^[0-9]+$ ]] || return 1
+  local cask=$1 version=$2 reason=$3 open older number authors
   open="$(gh api --paginate "repos/$repo/pulls?state=open&per_page=100" \
     --jq '.[] | {number, ref: .head.ref, from: .head.repo.full_name, login: .user.login}')" || return 1
   older="$(jq -r --arg repo "$repo" --arg cask "$cask" --arg version "$version" '
@@ -49,7 +47,7 @@ close_superseded() {
       continue
     fi
     gh pr close "$number" --repo "$repo" \
-      --comment "Superseded by #$newer, which updates this Cask to v$version." || return 1
+      --comment "$reason" || return 1
   done
 }
 
@@ -247,7 +245,9 @@ while IFS=$'\t' read -r cask version; do
   elif [ "${#members[@]}" -gt 1 ]; then
     gh pr edit "$branch" --repo "$repo" --title "$title"
   fi
-  if ! close_superseded "$cask" "$version" "$branch"; then
+  if ! newer="$(gh api "repos/$repo/pulls?head=$head&state=open" --jq '.[0].number // empty')" ||
+    ! [[ "$newer" =~ ^[0-9]+$ ]] ||
+    ! close_superseded "$cask" "$version" "Superseded by #$newer, which updates this Cask to v$version."; then
     echo "::error::could not close the updates $branch supersedes" >&2
     status=1
   fi
@@ -266,5 +266,14 @@ while IFS=$'\t' read -r cask version; do
     status=1
   fi
 done < <(jq -r '.[] | select(.version.outdated == true) | [.cask, .version.latest] | @tsv' <<<"$livecheck")
+
+# An update a newer one replaced can survive a close that failed. Its Cask stops being outdated
+# once the newer update merges, so main's own version retires whatever is still left.
+while IFS=$'\t' read -r cask version; do
+  if ! close_superseded "$cask" "$version" "Superseded: main already has v$version of this Cask."; then
+    echo "::error::could not close the updates $cask $version on main supersedes" >&2
+    status=1
+  fi
+done < <(jq -r '.[] | select((.cask // "" | test("^[a-z0-9][a-z0-9-]*$")) and (.version.current? // "" | test("^[0-9]+([.][0-9]+)*$"))) | [.cask, .version.current] | @tsv' <<<"$livecheck")
 
 exit "$status"

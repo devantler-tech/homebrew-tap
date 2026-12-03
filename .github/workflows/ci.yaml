@@ -350,7 +350,7 @@ jobs:
       actions: read
     steps:
       - name: ✅ Aggregate job checks
-        uses: devantler-tech/.github/actions/aggregate-job-checks@b01041dc9edca64991d6604e39f563e7a53c27c5 # v23.14.0
+        uses: devantler-tech/.github/actions/aggregate-job-checks@b4ff29fda61d656696313cbd5d4c1cda7af0864d # v23.14.1
         with:
           check-workflow-startup: "true"
           job-results: ${{ needs.audit-casks.result }} ${{ needs.style-casks.result }} ${{ needs.load-casks.result }} ${{ needs.test-scripts.result }} ${{ needs.cask-version-order.result }}

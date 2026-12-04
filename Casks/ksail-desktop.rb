@@ -1,8 +1,8 @@
 cask "ksail-desktop" do
-  version "7.217.5"
+  version "7.217.6"
 
   on_macos do
-    sha256 "1a1c9440693573e21a5172883ae61da15899ac716c04f9377b06020c93f61715"
+    sha256 "66f08ad38a1ab1689be9fea1bbb40f4b3fe594a344704c3db7c5b81134bfc767"
 
     url "https://github.com/devantler-tech/ksail/releases/download/v#{version}/KSail_#{version}_darwin_arm64.zip"
 

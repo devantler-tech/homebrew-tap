@@ -4,6 +4,11 @@ updates:
     directory: "/"
     schedule:
       interval: "daily"
+    groups:
+      devantler-tech-actions:
+        patterns:
+          - "devantler-tech/*"
+        update-types: [minor, patch]
     # Cooldown slows supply-chain attacks via freshly published action
     # releases (zizmor dependabot-cooldown); mirrors the ksail config.
     cooldown:

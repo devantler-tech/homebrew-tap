@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 cask "ksail-desktop" do
   version "7.217.53"
 

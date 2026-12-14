@@ -1,0 +1,4 @@
+# Probe GitHub's published discovery document when the OIDC issuer is referenced.
+remap = [
+  '^https://token\.actions\.githubusercontent\.com/?$ https://token.actions.githubusercontent.com/.well-known/openid-configuration',
+]

@@ -1,0 +1,9 @@
+inherit_gem:
+  rubocop-github:
+    - config/default.yml
+
+# These filenames match the published Homebrew cask tokens.
+Naming/FileName:
+  Exclude:
+    - Casks/ksail-desktop.rb
+    - Casks/world-at-ruin.rb

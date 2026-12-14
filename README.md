@@ -4,11 +4,11 @@ Install released devantler-tech tools through [Homebrew](https://brew.sh).
 This tap distributes **Casks**: prebuilt binaries and apps, not source-built formulas.
 It does not create Kubernetes clusters or deploy the game when you add the tap.
 
-| Cask | What you get | Platforms declared by the Cask |
-| ---- | ----------- | ------------------------------ |
-| [ksail](https://github.com/devantler-tech/ksail) | Kubernetes cluster/workload command-line tool | macOS Apple Silicon; Linux arm64 and amd64 |
-| [ksail-desktop](https://github.com/devantler-tech/ksail) | Native KSail desktop app | macOS Apple Silicon |
-| [world-at-ruin](https://github.com/devantler-tech/world-at-ruin) | World at Ruin desktop game | macOS Apple Silicon and Intel, universal app |
+| Cask                                                             | What you get                                  | Platforms declared by the Cask               |
+|------------------------------------------------------------------|-----------------------------------------------|----------------------------------------------|
+| [ksail](https://github.com/devantler-tech/ksail)                 | Kubernetes cluster/workload command-line tool | macOS Apple Silicon; Linux arm64 and amd64   |
+| [ksail-desktop](https://github.com/devantler-tech/ksail)         | Native KSail desktop app                      | macOS Apple Silicon                          |
+| [world-at-ruin](https://github.com/devantler-tech/world-at-ruin) | World at Ruin desktop game                    | macOS Apple Silicon and Intel, universal app |
 
 Start with an installed Homebrew on a compatible system. The two app Casks declare
 macOS 11 as their app minimum, but Homebrew has its own, newer

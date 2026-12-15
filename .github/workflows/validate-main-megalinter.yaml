@@ -10,6 +10,6 @@ permissions: {}
 jobs:
   mega-linter:
     name: MegaLinter
-    uses: devantler-tech/.github/.github/workflows/validate-megalinter.yaml@882e931c391d4f5df6b18950a10abade65b215c3 # v26.12.15
+    uses: devantler-tech/.github/.github/workflows/validate-megalinter.yaml@06a7520baab33018908490c9a9517f1b8c5386e7 # v26.12.18
     permissions:
       contents: read

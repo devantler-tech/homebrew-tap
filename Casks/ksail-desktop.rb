@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
 cask "ksail-desktop" do
-  version "7.219.2"
+  version "7.219.3"
 
   on_macos do
-    sha256 "a0d3744bbaef36db85d60801cd741bfb50ccc2b4bc6974ff16529183906906b0"
+    sha256 "7b5fa6742bcf469088db65ac7cb742ed05f029acb9d9947cb75017770c193a46"
 
     url "https://github.com/devantler-tech/ksail/releases/download/v#{version}/KSail_#{version}_darwin_arm64.zip"
 

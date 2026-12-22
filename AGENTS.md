@@ -28,8 +28,8 @@
   pushed after its pull request opened, is rebuilt as one signed commit on current main: a
   conflicting update cannot be refreshed any other way, and only a later push reliably starts the
   required code scans (devantler-tech/monorepo#5559). An update holding another commit or file is
-  not rebuilt. Unresolved versions, failed generation, publication, rebuild or required auto-merge
-  fail the run.
+  not rebuilt, and a commit counts as the updater's own only with the update's exact subject.
+  Unresolved versions, failed generation, publication, rebuild or required auto-merge fail the run.
 - `scripts/changed-casks.sh` — lists the Casks a pull request or merge group adds or modifies, which is what the style gate checks.
 - `scripts/cask-version-order.sh` — refuses a pull request or merge group that moves a changed Cask to an older version than the branch it merges into, or a prerelease over the stable version it precedes; an unreadable version fails. CI runs it as `🔢 Cask version order`, part of the required-checks gate, so a retried older release run cannot downgrade a Cask.
 - `test/*.test.sh` — hermetic regression tests for the scripts above; run on Linux by the `ci.yaml` `🧪 Test scripts` job on every PR.

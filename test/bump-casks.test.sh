@@ -43,7 +43,9 @@ case "\$*" in
   "api repos/o/r/branches/"*) [ "\${GH_BRANCH_EXISTS:-0}" = 1 ] ;;
   "api repos/o/r/contents/"*"--jq .sha")
     path="\${2#repos/o/r/contents/}"; path="\${path%%\?*}"
-    if [ -f "$root/commit.json" ]; then
+    if [ -f "$root/moved" ]; then
+      jq -r --arg path "\$path" '.tree[] | select(.path == \$path) | .sha' "$root/tree.json"
+    elif [ -f "$root/commit.json" ]; then
       jq -jr --arg path "\$path" '.variables.input.fileChanges.additions[] | select(.path == \$path) | .contents | @base64d' "$root/commit.json" | git hash-object --stdin
     elif [ -f "$root/tap/Casks/ksail-desktop.rb" ]; then
       if [ "\${GH_ADAPTED:-0}" = 1 ]; then
@@ -66,12 +68,12 @@ case "\$*" in
   "api repos/o/r/pulls?head=o:"*"&state=open "*) echo PR_kwNODE ;;
   "api repos/o/r/compare/"*)
     [ "\${GH_COMPARE_EXIT:-0}" = 0 ] || exit 1
-    printf '{"behind_by":%s,"total_commits":%s,"commits":[{"author":{"login":"%s"},"commit":{"committer":{"date":"%s"}}}],"files":[{"filename":"%s"}]}\\n' \\
-      "\${GH_BEHIND:-0}" "\${GH_TOTAL_COMMITS:-1}" "\${GH_COMMIT_AUTHOR:-botantler-1[bot]}" "\${GH_COMMIT_DATE:-2026-01-01T12:00:05Z}" "\${GH_CHANGED_FILE:-Casks/ksail.rb}" ;;
+    printf '{"behind_by":%s,"total_commits":%s,"commits":[{"author":{"login":"%s"},"commit":{"message":"%s","committer":{"date":"%s"}}}],"files":[{"filename":"%s"}]}\\n' \\
+      "\${GH_BEHIND:-0}" "\${GH_TOTAL_COMMITS:-1}" "\${GH_COMMIT_AUTHOR:-botantler-1[bot]}" "\${GH_COMMIT_SUBJECT:-chore(cask): update \$([ -f "$root/tap/Casks/ksail-desktop.rb" ] && echo "KSail CLI and desktop" || echo ksail) to v2.0.0}" "\${GH_COMMIT_DATE:-2026-01-01T12:00:05Z}" "\${GH_CHANGED_FILE:-Casks/ksail.rb}" ;;
   "api repos/o/r/git/trees --input -"*) cat >"$root/tree.json"; echo 5555555555555555555555555555555555555555 ;;
   "api repos/o/r/git/commits --input -"*) cat >"$root/rebuilt.json"; echo "\${GH_REBUILT-6666666666666666666666666666666666666666}" ;;
   "api repos/o/r --jq .node_id") echo R_node ;;
-  "api graphql "*updateRefs*) [ "\${GH_MOVE_EXIT:-0}" = 0 ] ;;
+  "api graphql "*updateRefs*) [ "\${GH_MOVE_EXIT:-0}" = 0 ] && : >"$root/moved" ;;
   "api graphql --input -"*)
     cat >"$root/commit.json"
     [ "\${GH_COMMIT_EXIT:-0}" = 0 ] ;;
@@ -366,6 +368,31 @@ status=0
 run "$root" GH_BEHIND=1 || status=$?
 check "a rebuilt KSail update keeps both Casks in one commit" \
 	'[ "$status" = 0 ] && grep -qF -- "$moved" "$root/calls" && jq -e '\''[.tree[].path] | sort == ["Casks/ksail-desktop.rb", "Casks/ksail.rb"]'\'' "$root/tree.json" >/dev/null'
+
+# Main changed a Cask after the pair was generated: the old files match neither main nor the new output.
+stale=(GH_BRANCH_EXISTS=1 GH_ADAPTED=1 GH_BEHIND=1 'GH_PRS=[{"state":"open","merged_at":null}]')
+root="$(pair_fixture rebuild-pair-stale "$pair")"
+status=0
+run "$root" "${stale[@]}" || status=$?
+check "an open pair generated from an older Cask is rebuilt, not taken for a hand edit" \
+	'[ "$status" = 0 ] && grep -qF -- "$moved" "$root/calls" && [ ! -f "$root/commit.json" ] && ! grep -q "pr create\|enablePullRequestAutoMerge" "$root/calls"'
+
+root="$(pair_fixture rebuild-pair-edited "$pair")"
+status=0
+run "$root" "${stale[@]}" GH_COMMIT_SUBJECT="fix(cask): correct the zap stanza" || status=$?
+check "an open pair holding an agent's edit under the same bot is preserved" \
+	'[ "$status" = 1 ] && ! grep -q "git/commits\|updateRefs" "$root/calls" && [ ! -f "$root/commit.json" ] && grep -q "preserving remote KSail Cask edits" "$root/out"'
+
+root="$(pair_fixture rebuild-pair-unread "$pair")"
+status=0
+run "$root" "${stale[@]}" GH_COMPARE_EXIT=1 || status=$?
+check "an open pair that cannot be compared is left as it is and fails the run" \
+	'[ "$status" = 1 ] && ! grep -q "git/commits\|updateRefs" "$root/calls" && [ ! -f "$root/commit.json" ] && grep -q "could not rebuild bump-ksail-2.0.0" "$root/out"'
+
+root="$(new_fixture rebuild-edited "$outdated")"
+status=0
+run "$root" GH_BEHIND=1 GH_COMMIT_SUBJECT="fix(cask): correct the zap stanza" || status=$?
+check "an update holding an agent's edit under the same bot is not rebuilt" '[ "$status" = 0 ] && ! grep -q "git/commits\|updateRefs" "$root/calls" && grep -q "leaving it as it is" "$root/out"'
 
 root="$(new_fixture rebuild-foreign-commit "$outdated")"
 status=0

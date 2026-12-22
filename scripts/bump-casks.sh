@@ -56,7 +56,8 @@ close_superseded() {
 # merge, and one that conflicts cannot be refreshed any other way (#2608). GitHub can also skip the
 # required code scans when a pull request opens, while every later push starts them
 # (devantler-tech/monorepo#5559). The files are fully generated, so rebuilding loses nothing. An
-# update holding someone else's commit or another file is left alone.
+# update holding someone else's commit or another file is left alone. Agents commit as the same bots,
+# so a commit counts as this updater's only when it also has the update's own subject.
 # shellcheck disable=SC2016 # The $ names are GraphQL variables, not shell ones.
 move_ref='mutation($repository: ID!, $ref: GitRefname!, $before: GitObjectID!, $after: GitObjectID!) { updateRefs(input: {repositoryId: $repository, refUpdates: [{name: $ref, beforeOid: $before, afterOid: $after, force: true}]}) { clientMutationId } }'
 settle_update() {
@@ -75,9 +76,10 @@ settle_update() {
 	fi
 	# One comparison lists at most 250 commits and 300 files. A list that may be cut short vouches
 	# for nothing it leaves out.
-	if ! jq -e --argjson wanted "$wanted" '
+	if ! jq -e --arg title "$title" --argjson wanted "$wanted" '
       .total_commits == (.commits | length) and (.files | length) < 300 and
       all(.commits[]; .author.login == "botantler-1[bot]" or .author.login == "botantler-2[bot]") and
+      all(.commits[]; .commit.message | split("\n")[0] == $title) and
       all(.files[]; .filename as $file | $wanted | has($file))' <<<"$compare" >/dev/null; then
 		echo "$branch: leaving it as it is, it carries a change this updater did not make or too many to check"
 		return 0
@@ -230,6 +232,14 @@ while IFS=$'\t' read -r cask version; do
 		gh api -X POST "repos/$repo/git/refs" -f ref="refs/heads/$branch" -f sha="$base" --silent
 	fi
 	if [ "${#members[@]}" -gt 1 ]; then
+		# When main changes a Cask after the pair was generated, the old pair matches neither main nor
+		# Homebrew's new output, just as a hand edit does. Rebuild an open pair this updater still owns
+		# first, so only a real edit is left for the check below.
+		if jq -e 'any(.[]; .state == "open")' <<<"$prs" >/dev/null && ! settle_update "$branch" "$title" "$wanted"; then
+			echo "::error::could not rebuild $branch on main" >&2
+			status=1
+			continue
+		fi
 		# Read immutable blobs at the head we fence. A concurrent push then rejects the entire
 		# mutation instead of overwriting a sibling's work or publishing half the release.
 		expected_head="$(gh api "repos/$repo/git/ref/heads/$branch" --jq .object.sha)"

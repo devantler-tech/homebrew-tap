@@ -394,6 +394,22 @@ status=0
 run "$root" GH_BEHIND=1 GH_COMMIT_SUBJECT="fix(cask): correct the zap stanza" || status=$?
 check "an update holding an agent's edit under the same bot is not rebuilt" '[ "$status" = 0 ] && ! grep -q "git/commits\|updateRefs" "$root/calls" && grep -q "leaving it as it is" "$root/out"'
 
+# An open single-Cask update whose file matches neither main nor Homebrew's output.
+edited=(GH_BRANCH_EXISTS=1 GH_BLOB=4444444444444444444444444444444444444444 GH_BEHIND=1 'GH_PRS=[{"state":"open","merged_at":null}]')
+root="$(new_fixture rebuild-single-stale "$outdated")"
+status=0
+run "$root" "${edited[@]}" || status=$?
+check "an open update generated from an older Cask is rebuilt, not written over" \
+	'[ "$status" = 0 ] && grep -qF -- "$moved" "$root/calls" && ! grep -q "^gh api -X PUT" "$root/calls"'
+
+for foreign in GH_COMMIT_AUTHOR=someone "GH_COMMIT_SUBJECT=fix(cask): correct the zap stanza"; do
+	root="$(new_fixture "rebuild-single-${foreign%%=*}" "$outdated")"
+	status=0
+	run "$root" "${edited[@]}" "$foreign" || status=$?
+	check "an open update holding another edit is never written over (${foreign%%=*})" \
+		'[ "$status" = 1 ] && ! grep -q "^gh api -X PUT\|git/commits\|updateRefs" "$root/calls" && grep -q "preserving remote edits to Casks/ksail.rb" "$root/out"'
+done
+
 root="$(new_fixture rebuild-foreign-commit "$outdated")"
 status=0
 run "$root" GH_BEHIND=1 GH_COMMIT_AUTHOR=someone || status=$?

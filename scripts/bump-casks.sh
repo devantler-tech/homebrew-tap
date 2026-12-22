@@ -231,15 +231,19 @@ while IFS=$'\t' read -r cask version; do
 		base="$(git -C "$tap_dir" rev-parse HEAD)"
 		gh api -X POST "repos/$repo/git/refs" -f ref="refs/heads/$branch" -f sha="$base" --silent
 	fi
-	if [ "${#members[@]}" -gt 1 ]; then
-		# When main changes a Cask after the pair was generated, the old pair matches neither main nor
-		# Homebrew's new output, just as a hand edit does. Rebuild an open pair this updater still owns
-		# first, so only a real edit is left for the check below.
-		if jq -e 'any(.[]; .state == "open")' <<<"$prs" >/dev/null && ! settle_update "$branch" "$title" "$wanted"; then
+	open_update=0
+	if jq -e 'any(.[]; .state == "open")' <<<"$prs" >/dev/null; then
+		open_update=1
+		# When main changes a Cask after an update was generated, the old files match neither main nor
+		# Homebrew's new output, just as a hand edit does. Rebuild an open update this updater still
+		# owns before anything is written, so only a real edit is left for the checks below.
+		if ! settle_update "$branch" "$title" "$wanted"; then
 			echo "::error::could not rebuild $branch on main" >&2
 			status=1
 			continue
 		fi
+	fi
+	if [ "${#members[@]}" -gt 1 ]; then
 		# Read immutable blobs at the head we fence. A concurrent push then rejects the entire
 		# mutation instead of overwriting a sibling's work or publishing half the release.
 		expected_head="$(gh api "repos/$repo/git/ref/heads/$branch" --jq .object.sha)"
@@ -287,6 +291,12 @@ while IFS=$'\t' read -r cask version; do
 		fi
 	else
 		blob="$(gh api "repos/$repo/contents/$path?ref=refs/heads/$branch" --jq .sha)"
+		if [ "$open_update" = 1 ] && [ "$blob" != "$want" ] &&
+			[ "$blob" != "$(git -C "$tap_dir" rev-parse "HEAD:$path")" ]; then
+			echo "::error::preserving remote edits to $path that differ from the base and Homebrew output" >&2
+			status=1
+			continue
+		fi
 		if [ "$blob" != "$want" ]; then
 			gh api -X PUT "repos/$repo/contents/$path" -f branch="$branch" -f message="$title" \
 				-f content="$content" -f sha="$blob" --silent

@@ -51,6 +51,49 @@ close_superseded() {
 	done
 }
 
+# settle_update <branch> <title> <wanted>: keep an open update as one signed commit on the revision
+# it was generated from, pushed after its pull request opened. An update behind main can never
+# merge, and one that conflicts cannot be refreshed any other way (#2608). GitHub can also skip the
+# required code scans when a pull request opens, while every later push starts them
+# (devantler-tech/monorepo#5559). The files are fully generated, so rebuilding loses nothing. An
+# update holding someone else's commit or another file is left alone.
+# shellcheck disable=SC2016 # The $ names are GraphQL variables, not shell ones.
+move_ref='mutation($repository: ID!, $ref: GitRefname!, $before: GitObjectID!, $after: GitObjectID!) { updateRefs(input: {repositoryId: $repository, refUpdates: [{name: $ref, beforeOid: $before, afterOid: $after, force: true}]}) { clientMutationId } }'
+settle_update() {
+	local branch=$1 title=$2 wanted=$3 base base_tree opened head compare tree commit repository
+	base="$(git -C "$tap_dir" rev-parse HEAD)" || return 1
+	base_tree="$(git -C "$tap_dir" rev-parse 'HEAD^{tree}')" || return 1
+	opened="$(gh api "repos/$repo/pulls?head=${repo%%/*}:$branch&state=open" --jq '.[0].created_at // empty')" || return 1
+	[ -n "$opened" ] || return 1
+	head="$(gh api "repos/$repo/git/ref/heads/$branch" --jq .object.sha)" || return 1
+	compare="$(gh api "repos/$repo/compare/$base...$head")" || return 1
+	jq -e '(.behind_by | type == "number") and (.commits | length > 0) and (.files | type == "array")' \
+		<<<"$compare" >/dev/null || return 1
+	if jq -e --arg opened "$opened" \
+		'.behind_by == 0 and .commits[-1].commit.committer.date > $opened' <<<"$compare" >/dev/null; then
+		return 0
+	fi
+	if ! jq -e --argjson wanted "$wanted" '
+      all(.commits[]; .author.login == "botantler-1[bot]" or .author.login == "botantler-2[bot]") and
+      all(.files[]; .filename as $file | $wanted | has($file))' <<<"$compare" >/dev/null; then
+		echo "$branch: leaving it as it is, it carries a change this updater did not make"
+		return 0
+	fi
+	tree="$(jq -n --arg base "$base_tree" --argjson wanted "$wanted" \
+		'{base_tree: $base, tree: ($wanted | to_entries | map({path: .key, mode: "100644", type: "blob", sha: .value}))}' |
+		gh api "repos/$repo/git/trees" --input - --jq .sha)" || return 1
+	# GitHub signs a commit an App makes here when it names no author. Never publish an unsigned one.
+	commit="$(jq -n --arg message "$title" --arg tree "$tree" --arg parent "$base" \
+		'{message: $message, tree: $tree, parents: [$parent]}' |
+		gh api "repos/$repo/git/commits" --input - --jq 'select(.verification.verified) | .sha')" || return 1
+	[ -n "$commit" ] || return 1
+	repository="$(gh api "repos/$repo" --jq .node_id)" || return 1
+	# The old head fences the move: a push that landed meanwhile makes GitHub refuse it.
+	gh api graphql --silent -f repository="$repository" -f ref="refs/heads/$branch" \
+		-f before="$head" -f after="$commit" -f query="$move_ref" || return 1
+	echo "$branch: rebuilt as one commit on $base"
+}
+
 status=0
 # No --quiet: with it, Homebrew drops a Cask whose check errors from the JSON instead of
 # reporting it. Homebrew also exits non-zero then, which must not hide the other Casks.
@@ -249,6 +292,10 @@ while IFS=$'\t' read -r cask version; do
 		! [[ "$newer" =~ ^[0-9]+$ ]] ||
 		! close_superseded "$cask" "$version" "Superseded by #$newer, which updates this Cask to v$version."; then
 		echo "::error::could not close the updates $branch supersedes" >&2
+		status=1
+	fi
+	if ! settle_update "$branch" "$title" "$wanted"; then
+		echo "::error::could not rebuild $branch on main" >&2
 		status=1
 	fi
 	if [ "${#members[@]}" -gt 1 ]; then

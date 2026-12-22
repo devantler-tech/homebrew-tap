@@ -62,7 +62,16 @@ case "\$*" in
   "api --paginate repos/o/r/pulls?state=open"*) [ "\${GH_OPEN_EXIT:-0}" = 0 ] || exit 1; printf '%s\n' "\${GH_OPEN:-}" ;;
   "api --paginate repos/o/r/pulls/"*"/commits"*) printf '%s\n' "\${GH_COMMIT_AUTHORS-botantler-1[bot]}" ;;
   "pr close "*) [ "\${GH_CLOSE_EXIT:-0}" = 0 ] ;;
+  "api repos/o/r/pulls?head=o:"*"&state=open --jq .[0].created_at"*) echo 2026-01-01T12:00:00Z ;;
   "api repos/o/r/pulls?head=o:"*"&state=open "*) echo PR_kwNODE ;;
+  "api repos/o/r/compare/"*)
+    [ "\${GH_COMPARE_EXIT:-0}" = 0 ] || exit 1
+    printf '{"behind_by":%s,"commits":[{"author":{"login":"%s"},"commit":{"committer":{"date":"%s"}}}],"files":[{"filename":"%s"}]}\\n' \\
+      "\${GH_BEHIND:-0}" "\${GH_COMMIT_AUTHOR:-botantler-1[bot]}" "\${GH_COMMIT_DATE:-2026-01-01T12:00:05Z}" "\${GH_CHANGED_FILE:-Casks/ksail.rb}" ;;
+  "api repos/o/r/git/trees --input -"*) cat >"$root/tree.json"; echo 5555555555555555555555555555555555555555 ;;
+  "api repos/o/r/git/commits --input -"*) cat >"$root/rebuilt.json"; echo "\${GH_REBUILT-6666666666666666666666666666666666666666}" ;;
+  "api repos/o/r --jq .node_id") echo R_node ;;
+  "api graphql "*updateRefs*) [ "\${GH_MOVE_EXIT:-0}" = 0 ] ;;
   "api graphql --input -"*)
     cat >"$root/commit.json"
     [ "\${GH_COMMIT_EXIT:-0}" = 0 ] ;;
@@ -327,5 +336,60 @@ root="$(pair_fixture superseded-retry-fails "$current")"
 status=0
 run "$root" GH_OPEN="$open" GH_CLOSE_EXIT=1 || status=$?
 check "a close that keeps failing keeps failing the run" '[ "$status" = 1 ] && grep -q "ksail 2.0.0 on main supersedes" "$root/out"'
+
+# An open update is kept as one commit on current main, pushed after it opened (#2608).
+moved='-f ref=refs/heads/bump-ksail-2.0.0 -f before=3333333333333333333333333333333333333333 -f after=6666666666666666666666666666666666666666 -f query=mutation'
+root="$(new_fixture settled "$outdated")"
+status=0
+run "$root" || status=$?
+check "an update on main that was pushed after it opened is not rebuilt" '[ "$status" = 0 ] && ! grep -q "git/trees\|git/commits\|updateRefs" "$root/calls"'
+
+root="$(new_fixture rebuild-opened "$outdated")"
+status=0
+run "$root" GH_COMMIT_DATE=2026-01-01T11:59:58Z || status=$?
+base="$(git -C "$root/tap" rev-parse HEAD)"
+base_tree="$(git -C "$root/tap" rev-parse 'HEAD^{tree}')"
+check "an update never pushed since it opened is pushed again" '[ "$status" = 0 ] && grep -qF -- "$moved" "$root/calls"'
+check "the rebuilt commit holds the generated Cask on top of main" \
+	'jq -e --arg tree "$base_tree" --arg want "$want" '\''. == {base_tree: $tree, tree: [{path: "Casks/ksail.rb", mode: "100644", type: "blob", sha: $want}]}'\'' "$root/tree.json" >/dev/null'
+check "the rebuilt commit is one commit on main with the update's subject and no author" \
+	'jq -e --arg base "$base" '\''. == {message: "chore(cask): update ksail to v2.0.0", tree: "5555555555555555555555555555555555555555", parents: [$base]}'\'' "$root/rebuilt.json" >/dev/null'
+check "a rebuilt update is still armed" 'grep -q enablePullRequestAutoMerge "$root/calls"'
+
+root="$(new_fixture rebuild-behind "$outdated")"
+status=0
+run "$root" GH_BRANCH_EXISTS=1 GH_BLOB="$want" GH_BEHIND=1 GH_PRS='[{"state":"open","merged_at":null}]' || status=$?
+check "an open update behind main is rebuilt on it" '[ "$status" = 0 ] && grep -qF -- "$moved" "$root/calls" && ! grep -q "pr create" "$root/calls"'
+
+root="$(pair_fixture rebuild-pair "$pair")"
+status=0
+run "$root" GH_BEHIND=1 || status=$?
+check "a rebuilt KSail update keeps both Casks in one commit" \
+	'[ "$status" = 0 ] && grep -qF -- "$moved" "$root/calls" && jq -e '\''[.tree[].path] | sort == ["Casks/ksail-desktop.rb", "Casks/ksail.rb"]'\'' "$root/tree.json" >/dev/null'
+
+root="$(new_fixture rebuild-foreign-commit "$outdated")"
+status=0
+run "$root" GH_BEHIND=1 GH_COMMIT_AUTHOR=someone || status=$?
+check "an update holding someone else's commit is not rebuilt" '[ "$status" = 0 ] && ! grep -q "git/commits\|updateRefs" "$root/calls" && grep -q "leaving it as it is" "$root/out"'
+
+root="$(new_fixture rebuild-foreign-file "$outdated")"
+status=0
+run "$root" GH_BEHIND=1 GH_CHANGED_FILE=README.md || status=$?
+check "an update changing another file is not rebuilt" '[ "$status" = 0 ] && ! grep -q "git/commits\|updateRefs" "$root/calls"'
+
+root="$(new_fixture rebuild-unsigned "$outdated")"
+status=0
+run "$root" GH_BEHIND=1 GH_REBUILT= || status=$?
+check "a commit GitHub did not sign is never published" '[ "$status" = 1 ] && ! grep -q updateRefs "$root/calls" && grep -q "could not rebuild bump-ksail-2.0.0" "$root/out"'
+
+root="$(new_fixture rebuild-unread "$outdated")"
+status=0
+run "$root" GH_COMPARE_EXIT=1 || status=$?
+check "an unreadable comparison fails the run and moves nothing" '[ "$status" = 1 ] && ! grep -q "git/commits\|updateRefs" "$root/calls"'
+
+root="$(new_fixture rebuild-raced "$outdated")"
+status=0
+run "$root" GH_BEHIND=1 GH_MOVE_EXIT=1 || status=$?
+check "a refused move fails the run" '[ "$status" = 1 ] && grep -q "could not rebuild bump-ksail-2.0.0" "$root/out"'
 
 exit "$fail"

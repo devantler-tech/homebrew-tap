@@ -67,16 +67,19 @@ settle_update() {
 	[ -n "$opened" ] || return 1
 	head="$(gh api "repos/$repo/git/ref/heads/$branch" --jq .object.sha)" || return 1
 	compare="$(gh api "repos/$repo/compare/$base...$head")" || return 1
-	jq -e '(.behind_by | type == "number") and (.commits | length > 0) and (.files | type == "array")' \
+	jq -e '(.behind_by | type == "number") and (.total_commits | type == "number") and (.commits | length > 0) and (.files | type == "array")' \
 		<<<"$compare" >/dev/null || return 1
 	if jq -e --arg opened "$opened" \
 		'.behind_by == 0 and .commits[-1].commit.committer.date > $opened' <<<"$compare" >/dev/null; then
 		return 0
 	fi
+	# One comparison lists at most 250 commits and 300 files. A list that may be cut short vouches
+	# for nothing it leaves out.
 	if ! jq -e --argjson wanted "$wanted" '
+      .total_commits == (.commits | length) and (.files | length) < 300 and
       all(.commits[]; .author.login == "botantler-1[bot]" or .author.login == "botantler-2[bot]") and
       all(.files[]; .filename as $file | $wanted | has($file))' <<<"$compare" >/dev/null; then
-		echo "$branch: leaving it as it is, it carries a change this updater did not make"
+		echo "$branch: leaving it as it is, it carries a change this updater did not make or too many to check"
 		return 0
 	fi
 	tree="$(jq -n --arg base "$base_tree" --argjson wanted "$wanted" \

@@ -66,8 +66,8 @@ case "\$*" in
   "api repos/o/r/pulls?head=o:"*"&state=open "*) echo PR_kwNODE ;;
   "api repos/o/r/compare/"*)
     [ "\${GH_COMPARE_EXIT:-0}" = 0 ] || exit 1
-    printf '{"behind_by":%s,"commits":[{"author":{"login":"%s"},"commit":{"committer":{"date":"%s"}}}],"files":[{"filename":"%s"}]}\\n' \\
-      "\${GH_BEHIND:-0}" "\${GH_COMMIT_AUTHOR:-botantler-1[bot]}" "\${GH_COMMIT_DATE:-2026-01-01T12:00:05Z}" "\${GH_CHANGED_FILE:-Casks/ksail.rb}" ;;
+    printf '{"behind_by":%s,"total_commits":%s,"commits":[{"author":{"login":"%s"},"commit":{"committer":{"date":"%s"}}}],"files":[{"filename":"%s"}]}\\n' \\
+      "\${GH_BEHIND:-0}" "\${GH_TOTAL_COMMITS:-1}" "\${GH_COMMIT_AUTHOR:-botantler-1[bot]}" "\${GH_COMMIT_DATE:-2026-01-01T12:00:05Z}" "\${GH_CHANGED_FILE:-Casks/ksail.rb}" ;;
   "api repos/o/r/git/trees --input -"*) cat >"$root/tree.json"; echo 5555555555555555555555555555555555555555 ;;
   "api repos/o/r/git/commits --input -"*) cat >"$root/rebuilt.json"; echo "\${GH_REBUILT-6666666666666666666666666666666666666666}" ;;
   "api repos/o/r --jq .node_id") echo R_node ;;
@@ -376,6 +376,11 @@ root="$(new_fixture rebuild-foreign-file "$outdated")"
 status=0
 run "$root" GH_BEHIND=1 GH_CHANGED_FILE=README.md || status=$?
 check "an update changing another file is not rebuilt" '[ "$status" = 0 ] && ! grep -q "git/commits\|updateRefs" "$root/calls"'
+
+root="$(new_fixture rebuild-truncated "$outdated")"
+status=0
+run "$root" GH_BEHIND=1 GH_TOTAL_COMMITS=251 || status=$?
+check "an update with more commits than GitHub lists is not rebuilt" '[ "$status" = 0 ] && ! grep -q "git/trees\|git/commits\|updateRefs" "$root/calls" && grep -q "leaving it as it is" "$root/out"'
 
 root="$(new_fixture rebuild-unsigned "$outdated")"
 status=0

@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 cask "world-at-ruin" do
-  version "0.178.9"
-  sha256 "cf7cf50bf3f351529385ca7b675f23bc7af4fb5160a0c3346955926d119c8e69"
+  version "0.178.10"
+  sha256 "54e324a4382bd477684caf425b1ab65a122c92e7e37b64d1f38b4d07860cd579"
 
   # No verified: parameter here. brew audit --strict rejects it when
   # the download domain matches the homepage domain, which it does

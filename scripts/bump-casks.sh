@@ -51,54 +51,6 @@ close_superseded() {
 	done
 }
 
-# settle_update <branch> <title> <wanted>: keep an open update as one signed commit on the revision
-# it was generated from, pushed after its pull request opened. An update behind main can never
-# merge, and one that conflicts cannot be refreshed any other way (#2608). GitHub can also skip the
-# required code scans when a pull request opens, while every later push starts them
-# (devantler-tech/monorepo#5559). The files are fully generated, so rebuilding loses nothing. An
-# update holding someone else's commit or another file is left alone. Agents commit as the same bots,
-# so a commit counts as this updater's only when it also has the update's own subject.
-# shellcheck disable=SC2016 # The $ names are GraphQL variables, not shell ones.
-move_ref='mutation($repository: ID!, $ref: GitRefname!, $before: GitObjectID!, $after: GitObjectID!) { updateRefs(input: {repositoryId: $repository, refUpdates: [{name: $ref, beforeOid: $before, afterOid: $after, force: true}]}) { clientMutationId } }'
-settle_update() {
-	local branch=$1 title=$2 wanted=$3 base base_tree opened head compare tree commit repository
-	base="$(git -C "$tap_dir" rev-parse HEAD)" || return 1
-	base_tree="$(git -C "$tap_dir" rev-parse 'HEAD^{tree}')" || return 1
-	opened="$(gh api "repos/$repo/pulls?head=${repo%%/*}:$branch&state=open" --jq '.[0].created_at // empty')" || return 1
-	[ -n "$opened" ] || return 1
-	head="$(gh api "repos/$repo/git/ref/heads/$branch" --jq .object.sha)" || return 1
-	compare="$(gh api "repos/$repo/compare/$base...$head")" || return 1
-	jq -e '(.behind_by | type == "number") and (.total_commits | type == "number") and (.commits | length > 0) and (.files | type == "array")' \
-		<<<"$compare" >/dev/null || return 1
-	if jq -e --arg opened "$opened" \
-		'.behind_by == 0 and .commits[-1].commit.committer.date > $opened' <<<"$compare" >/dev/null; then
-		return 0
-	fi
-	# One comparison lists at most 250 commits and 300 files. A list that may be cut short vouches
-	# for nothing it leaves out.
-	if ! jq -e --arg title "$title" --argjson wanted "$wanted" '
-      .total_commits == (.commits | length) and (.files | length) < 300 and
-      all(.commits[]; .author.login == "botantler-1[bot]" or .author.login == "botantler-2[bot]") and
-      all(.commits[]; .commit.message | split("\n")[0] == $title) and
-      all(.files[]; .filename as $file | $wanted | has($file))' <<<"$compare" >/dev/null; then
-		echo "$branch: leaving it as it is, it carries a change this updater did not make or too many to check"
-		return 0
-	fi
-	tree="$(jq -n --arg base "$base_tree" --argjson wanted "$wanted" \
-		'{base_tree: $base, tree: ($wanted | to_entries | map({path: .key, mode: "100644", type: "blob", sha: .value}))}' |
-		gh api "repos/$repo/git/trees" --input - --jq .sha)" || return 1
-	# GitHub signs a commit an App makes here when it names no author. Never publish an unsigned one.
-	commit="$(jq -n --arg message "$title" --arg tree "$tree" --arg parent "$base" \
-		'{message: $message, tree: $tree, parents: [$parent]}' |
-		gh api "repos/$repo/git/commits" --input - --jq 'select(.verification.verified) | .sha')" || return 1
-	[ -n "$commit" ] || return 1
-	repository="$(gh api "repos/$repo" --jq .node_id)" || return 1
-	# The old head fences the move: a push that landed meanwhile makes GitHub refuse it.
-	gh api graphql --silent -f repository="$repository" -f ref="refs/heads/$branch" \
-		-f before="$head" -f after="$commit" -f query="$move_ref" || return 1
-	echo "$branch: rebuilt as one commit on $base"
-}
-
 status=0
 # No --quiet: with it, Homebrew drops a Cask whose check errors from the JSON instead of
 # reporting it. Homebrew also exits non-zero then, which must not hide the other Casks.
@@ -225,23 +177,34 @@ while IFS=$'\t' read -r cask version; do
 		fi
 	fi
 
+	if jq -e 'any(.[]; .state == "open")' <<<"$prs" >/dev/null; then
+		# An open update behind main can never merge, and nothing else brings it up to date (#2608).
+		# GitHub merges main into it, which keeps every commit already there. The refreshed files are
+		# only there once GitHub is done, so the next run carries on from them.
+		if ! update="$(gh api "repos/$repo/pulls?head=$head&state=open" --jq '.[0] | "\(.number) \(.head.sha)"')" ||
+			! read -r number sha <<<"$update" ||
+			! behind="$(gh api "repos/$repo/compare/main...$sha" --jq .behind_by)" ||
+			! [[ "$behind" =~ ^[0-9]+$ ]]; then
+			echo "::error::could not tell whether $branch is behind main" >&2
+			status=1
+			continue
+		fi
+		if [ "$behind" != 0 ]; then
+			if gh api -X PUT "repos/$repo/pulls/$number/update-branch" -f expected_head_sha="$sha" --silent; then
+				echo "$cask $version: brought #$number up to date with main"
+			else
+				echo "::error::could not bring #$number up to date with main; it conflicts or has just changed" >&2
+				status=1
+			fi
+			continue
+		fi
+	fi
+
 	if ! gh api "repos/$repo/branches/$branch" --silent >/dev/null 2>&1; then
 		# Branch from the revision the bump was generated from, not whatever main is now, so a
 		# change that landed on main meanwhile is never overwritten by this commit.
 		base="$(git -C "$tap_dir" rev-parse HEAD)"
 		gh api -X POST "repos/$repo/git/refs" -f ref="refs/heads/$branch" -f sha="$base" --silent
-	fi
-	open_update=0
-	if jq -e 'any(.[]; .state == "open")' <<<"$prs" >/dev/null; then
-		open_update=1
-		# When main changes a Cask after an update was generated, the old files match neither main nor
-		# Homebrew's new output, just as a hand edit does. Rebuild an open update this updater still
-		# owns before anything is written, so only a real edit is left for the checks below.
-		if ! settle_update "$branch" "$title" "$wanted"; then
-			echo "::error::could not rebuild $branch on main" >&2
-			status=1
-			continue
-		fi
 	fi
 	if [ "${#members[@]}" -gt 1 ]; then
 		# Read immutable blobs at the head we fence. A concurrent push then rejects the entire
@@ -291,12 +254,6 @@ while IFS=$'\t' read -r cask version; do
 		fi
 	else
 		blob="$(gh api "repos/$repo/contents/$path?ref=refs/heads/$branch" --jq .sha)"
-		if [ "$open_update" = 1 ] && [ "$blob" != "$want" ] &&
-			[ "$blob" != "$(git -C "$tap_dir" rev-parse "HEAD:$path")" ]; then
-			echo "::error::preserving remote edits to $path that differ from the base and Homebrew output" >&2
-			status=1
-			continue
-		fi
 		if [ "$blob" != "$want" ]; then
 			gh api -X PUT "repos/$repo/contents/$path" -f branch="$branch" -f message="$title" \
 				-f content="$content" -f sha="$blob" --silent
@@ -315,10 +272,6 @@ while IFS=$'\t' read -r cask version; do
 		! [[ "$newer" =~ ^[0-9]+$ ]] ||
 		! close_superseded "$cask" "$version" "Superseded by #$newer, which updates this Cask to v$version."; then
 		echo "::error::could not close the updates $branch supersedes" >&2
-		status=1
-	fi
-	if ! settle_update "$branch" "$title" "$wanted"; then
-		echo "::error::could not rebuild $branch on main" >&2
 		status=1
 	fi
 	if [ "${#members[@]}" -gt 1 ]; then

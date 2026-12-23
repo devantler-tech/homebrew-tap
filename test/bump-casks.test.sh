@@ -62,6 +62,9 @@ case "\$*" in
   "api --paginate repos/o/r/pulls?state=open"*) [ "\${GH_OPEN_EXIT:-0}" = 0 ] || exit 1; printf '%s\n' "\${GH_OPEN:-}" ;;
   "api --paginate repos/o/r/pulls/"*"/commits"*) printf '%s\n' "\${GH_COMMIT_AUTHORS-botantler-1[bot]}" ;;
   "pr close "*) [ "\${GH_CLOSE_EXIT:-0}" = 0 ] ;;
+  "api repos/o/r/pulls?head=o:"*"&state=open --jq .[0] | "*) echo "12 3333333333333333333333333333333333333333" ;;
+  "api repos/o/r/compare/main...3333333333333333333333333333333333333333 --jq .behind_by") echo "\${GH_BEHIND-0}" ;;
+  "api -X PUT repos/o/r/pulls/12/update-branch "*) [ "\${GH_REFRESH_EXIT:-0}" = 0 ] ;;
   "api repos/o/r/pulls?head=o:"*"&state=open "*) echo PR_kwNODE ;;
   "api graphql --input -"*)
     cat >"$root/commit.json"
@@ -327,5 +330,37 @@ root="$(pair_fixture superseded-retry-fails "$current")"
 status=0
 run "$root" GH_OPEN="$open" GH_CLOSE_EXIT=1 || status=$?
 check "a close that keeps failing keeps failing the run" '[ "$status" = 1 ] && grep -q "ksail 2.0.0 on main supersedes" "$root/out"'
+
+# An open update behind main is brought up to date by GitHub, never rewritten here (#2608).
+opened='GH_PRS=[{"state":"open","merged_at":null}]'
+refresh='gh api -X PUT repos/o/r/pulls/12/update-branch -f expected_head_sha=3333333333333333333333333333333333333333 --silent'
+root="$(new_fixture behind "$outdated")"
+status=0
+run "$root" GH_BRANCH_EXISTS=1 GH_BEHIND=2 "$opened" || status=$?
+check "an open update behind main is brought up to date and nothing else is written" \
+	'[ "$status" = 0 ] && grep -qxF -- "$refresh" "$root/calls" && [ "$(grep -c "^gh api -X\|graphql\|pr create" "$root/calls")" = 1 ]'
+
+root="$(pair_fixture behind-pair "$pair")"
+status=0
+run "$root" GH_BRANCH_EXISTS=1 GH_ADAPTED=1 GH_BEHIND=1 "$opened" || status=$?
+check "an open pair generated from an older Cask is brought up to date, not taken for an edit" \
+	'[ "$status" = 0 ] && grep -qxF -- "$refresh" "$root/calls" && [ ! -f "$root/commit.json" ]'
+
+root="$(new_fixture behind-current "$outdated")"
+status=0
+run "$root" GH_BRANCH_EXISTS=1 GH_BLOB="$want" "$opened" || status=$?
+check "an open update on current main is left as it is" '[ "$status" = 0 ] && ! grep -q "update-branch" "$root/calls"'
+
+root="$(new_fixture behind-conflict "$outdated")"
+status=0
+run "$root" GH_BRANCH_EXISTS=1 GH_BEHIND=1 GH_REFRESH_EXIT=1 "$opened" || status=$?
+check "an update GitHub cannot bring up to date fails the run" \
+	'[ "$status" = 1 ] && grep -q "could not bring #12 up to date" "$root/out" && ! grep -q "contents/\|graphql" "$root/calls"'
+
+root="$(new_fixture behind-unread "$outdated")"
+status=0
+run "$root" GH_BRANCH_EXISTS=1 GH_BEHIND= "$opened" || status=$?
+check "an update that cannot be compared with main is left as it is and fails the run" \
+	'[ "$status" = 1 ] && grep -q "could not tell whether bump-ksail-2.0.0 is behind" "$root/out" && ! grep -q "update-branch\|contents/" "$root/calls"'
 
 exit "$fail"

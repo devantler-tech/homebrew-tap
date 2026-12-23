@@ -177,6 +177,29 @@ while IFS=$'\t' read -r cask version; do
 		fi
 	fi
 
+	if jq -e 'any(.[]; .state == "open")' <<<"$prs" >/dev/null; then
+		# An open update behind main can never merge, and nothing else brings it up to date (#2608).
+		# GitHub merges main into it, which keeps every commit already there. The refreshed files are
+		# only there once GitHub is done, so the next run carries on from them.
+		if ! update="$(gh api "repos/$repo/pulls?head=$head&state=open" --jq '.[0] | "\(.number) \(.head.sha)"')" ||
+			! read -r number sha <<<"$update" ||
+			! behind="$(gh api "repos/$repo/compare/main...$sha" --jq .behind_by)" ||
+			! [[ "$behind" =~ ^[0-9]+$ ]]; then
+			echo "::error::could not tell whether $branch is behind main" >&2
+			status=1
+			continue
+		fi
+		if [ "$behind" != 0 ]; then
+			if gh api -X PUT "repos/$repo/pulls/$number/update-branch" -f expected_head_sha="$sha" --silent; then
+				echo "$cask $version: brought #$number up to date with main"
+			else
+				echo "::error::could not bring #$number up to date with main; it conflicts or has just changed" >&2
+				status=1
+			fi
+			continue
+		fi
+	fi
+
 	if ! gh api "repos/$repo/branches/$branch" --silent >/dev/null 2>&1; then
 		# Branch from the revision the bump was generated from, not whatever main is now, so a
 		# change that landed on main meanwhile is never overwritten by this commit.

@@ -24,8 +24,9 @@
   does not cover them. Other Casks retain their signed contents-API commits and native auto-merge.
   Once the newer pull request is open, it closes the updater's own open pull requests for older
   versions of that Cask, once main has a newer version it closes any still left, and it leaves open
-  any that carry someone else's commit. Unresolved versions, failed generation, publication or
-  required auto-merge fail the run.
+  any that carry someone else's commit. When an open update is behind main, it asks GitHub to merge
+  main into it and carries on from there in the next run; one that conflicts fails the run.
+  Unresolved versions, failed generation, publication or required auto-merge fail the run.
 - `scripts/changed-casks.sh` — lists the Casks a pull request or merge group adds or modifies, which is what the style gate checks.
 - `scripts/cask-version-order.sh` — refuses a pull request or merge group that moves a changed Cask to an older version than the branch it merges into, or a prerelease over the stable version it precedes; an unreadable version fails. CI runs it as `🔢 Cask version order`, part of the required-checks gate, so a retried older release run cannot downgrade a Cask.
 - `test/*.test.sh` — hermetic regression tests for the scripts above; run on Linux by the `ci.yaml` `🧪 Test scripts` job on every PR.

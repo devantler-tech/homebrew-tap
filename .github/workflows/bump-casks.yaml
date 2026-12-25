@@ -9,6 +9,11 @@ name: 🍺 Bump Casks
 on:
   schedule:
     - cron: "41 * * * *"
+  # A merged Cask leaves any other open update behind main, where it cannot merge. Running again right
+  # away brings it up to date before a newer release replaces it.
+  push:
+    branches: [main]
+    paths: ["Casks/**"]
   workflow_dispatch:
 
 permissions: {}

@@ -4,10 +4,10 @@ cask "ksail" do
   arch arm: "arm64", intel: "amd64"
   os macos: "darwin", linux: "linux"
 
-  version "7.225.27"
-  sha256 arm:          "848545597ead7c47397f581dd2931ae5a73711bc9acdc28b84b3cad61bc913ed",
-         arm64_linux:  "ddc9a4fa8be631e5076cd8297f8c9bfb288442e5443db8944c5557fdbefd982a",
-         x86_64_linux: "da58bb6b97a210d014f4d1fa67d1fd12412ce4ce545079028a87a7ff23f9ed25"
+  version "7.225.29"
+  sha256 arm:          "b67da713917f78a41f504834969af7745afb8888eaf9388298b558f63f49b266",
+         arm64_linux:  "7b409035f351c5722d851ead61350ea651a22dd34609970c32d3d9115319a937",
+         x86_64_linux: "fe7b15b16a4d98c697417af45a9e74f50b886e48eb89da1cee90c16b67311e46"
 
   on_macos do
     depends_on arch: :arm64

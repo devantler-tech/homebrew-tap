@@ -166,8 +166,8 @@ while IFS=$'\t' read -r cask version; do
 		continue
 	fi
 	if [ "${#members[@]}" -gt 1 ] && jq -e 'any(.[]; .state == "open" and .auto_merge != null)' <<<"$prs" >/dev/null; then
-		# The single-Cask programmed review exemption does not cover a pair. Remove the
-		# old branch's auto-merge before changing its scope; the pair needs normal review.
+		# The old auto-merge was armed for one Cask. Remove it before changing the branch's
+		# scope: the shared auto-merge workflow must verify the pair itself.
 		node="$(gh api "repos/$repo/pulls?head=$head&state=open" --jq '.[0].node_id // empty')"
 		disable_merge="mutation(\$id: ID!) { disablePullRequestAutoMerge(input: {pullRequestId: \$id}) { clientMutationId } }"
 		if [ -z "$node" ] || ! gh api graphql --silent -f id="$node" -f query="$disable_merge"; then
@@ -275,7 +275,7 @@ while IFS=$'\t' read -r cask version; do
 		status=1
 	fi
 	if [ "${#members[@]}" -gt 1 ]; then
-		echo "KSail $version: the paired update requires normal review and a protected merge"
+		echo "KSail $version: the shared auto-merge workflow merges a standard pair it can verify; any other pair needs a normal review"
 		continue
 	fi
 	# Arm auto-merge so the tap's required checks alone gate the merge, as the product

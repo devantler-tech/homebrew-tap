@@ -19,9 +19,12 @@
 - `scripts/bump-casks.sh` — generates updates with `brew bump-cask-pr --write-only`. The KSail CLI
   and desktop publish atomically in one GitHub-signed commit on `bump-ksail-<version>`; retries can
   complete an existing CLI-only branch. If that legacy CLI update already merged,
-  `bump-ksail-pair-<version>` recovers the missing sibling instead. Paired updates disarm prior
-  auto-merge and require normal review and protected merge because the single-Cask review exemption
-  does not cover them. Other Casks retain their signed contents-API commits and native auto-merge.
+  `bump-ksail-pair-<version>` recovers the missing sibling instead. The script never arms
+  auto-merge for a pair, and disarms it on an older branch that becomes one. A standard pair merges
+  without a review once the shared auto-merge workflow has verified its branch, title, both files
+  and the updater's signed commit; if that leaves it unmerged, merge the verified head directly once
+  the required checks pass. A recovery branch, or a pair that anyone else changed, needs a normal
+  review first. Other Casks retain their signed contents-API commits and native auto-merge.
   Once the newer pull request is open, it closes the updater's own open pull requests for older
   versions of that Cask, once main has a newer version it closes any still left, and it leaves open
   any that carry someone else's commit. When an open update is behind main, it asks GitHub to merge

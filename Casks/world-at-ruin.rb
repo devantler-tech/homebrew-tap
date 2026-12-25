@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 cask "world-at-ruin" do
-  version "0.185.3"
-  sha256 "f9da982c6b090976e495a8ba2cb27d346c277b0f8bc5cab0cbfbb01fe9c5a34e"
+  version "0.186.0"
+  sha256 "a208075da9b99743780a3a004624617f8fa00914ca8051e622f8bdb68b89d617"
 
   # No verified: parameter here. brew audit --strict rejects it when
   # the download domain matches the homepage domain, which it does
@@ -18,7 +18,7 @@ cask "world-at-ruin" do
     strategy :github_latest
   end
 
-  depends_on :macos
+  depends_on macos: :monterey
 
   app "World at Ruin.app"
 

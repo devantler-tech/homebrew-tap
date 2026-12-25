@@ -10,8 +10,9 @@ It does not create Kubernetes clusters or deploy the game when you add the tap.
 | [ksail-desktop](https://github.com/devantler-tech/ksail)         | Native KSail desktop app                      | macOS Apple Silicon                          |
 | [world-at-ruin](https://github.com/devantler-tech/world-at-ruin) | World at Ruin desktop game                    | macOS Apple Silicon and Intel, universal app |
 
-Start with an installed Homebrew on a compatible system. The two app Casks declare
-macOS 11 as their app minimum, but Homebrew has its own, newer
+Start with an installed Homebrew on a compatible system. World at Ruin needs
+macOS 12 on Intel and macOS 13 on Apple Silicon. The KSail desktop app declares macOS 11 as its
+minimum. Homebrew has its own, newer
 [supported-system requirements](https://docs.brew.sh/Installation). This is not
 a promise that Homebrew supports every older system the app can run on.
 The KSail macOS Casks require Apple Silicon; they do not supply an Intel build.

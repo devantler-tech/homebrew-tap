@@ -198,7 +198,7 @@ status=0
 run "$root" GH_BRANCH_EXISTS=1 GH_PRS='[{"state":"open","merged_at":null,"auto_merge":{"merge_method":"squash"}}]' || status=$?
 check "an existing single-cask branch is repaired with both files without a second PR" \
 	'[ "$status" = 0 ] && [ -f "$root/commit.json" ] && ! grep -q "git/refs\|pr create" "$root/calls" && jq -e '\''.variables.input.fileChanges.additions | length == 2'\'' "$root/commit.json" >/dev/null'
-check "a repaired pair disarms old auto-merge and requires normal review" \
+check "a repaired pair disarms old auto-merge and leaves merging to the shared workflow" \
 	'grep -q "disablePullRequestAutoMerge" "$root/calls" && ! grep -q "enablePullRequestAutoMerge" "$root/calls"'
 
 root="$(pair_fixture pair-failure "$pair")"

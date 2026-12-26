@@ -10,6 +10,8 @@ permissions: {}
 jobs:
   mega-linter:
     name: MegaLinter
-    uses: devantler-tech/.github/.github/workflows/validate-megalinter.yaml@f5aaec85abc35059317b5063d8657817b54f4321 # v28.0.3
+    uses: devantler-tech/.github/.github/workflows/validate-megalinter.yaml@b33656d871586b04457ab3b0c8edcf5ca7463535 # v28.3.0
     permissions:
       contents: read
+    with:
+      download-in-parallel: true # grype is the slowest check here, so this saves about a minute

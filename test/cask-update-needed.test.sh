@@ -51,7 +51,7 @@ COMMITS="$(jq 'map(.sha="earlier" | .author.login="botantler-1[bot]" | .author.i
 	check true "both Apps signed a refreshed update"
 BEHIND=0 check false "already current"
 for change in '.draft=true' '.state="closed"' '.auto_merge=null' '.base.ref="next"' \
-	'.head.repo.full_name="fork/r"' '.head.ref="kagent/bump-ksail-2.0.0"' '.head.ref="bump-ksail-next"' \
+	'.head.repo.full_name="fork/r"' '.head.ref="claude/bump-ksail-2.0.0"' '.head.ref="bump-ksail-next"' \
 	'.user.login="botantler-2"' '.user.id=42' '.user.type="User"' '.number="42/other"' '.head.sha="bad"'; do
 	PRS="$(jq ".[0] |= ($change)" <<<"$pr")" check false "$change"
 done

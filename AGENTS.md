@@ -13,7 +13,7 @@
 - `.github/workflows/ci.yaml` — runs `brew audit --strict --online` on every Cask (macOS), loads the whole tap on every OS and architecture with `brew readall --os=all --arch=all`, and aggregates the results into the required-checks gate (`devantler-tech/.github/actions/aggregate-job-checks`) on `pull_request` and `merge_group`. The required aggregate also demands a successful full
   MegaLinter scan.
 - `.github/workflows/todos.yaml` — scans pushed-to-`main` commits for TODO comments and files issues.
-- `.github/workflows/bump-casks.yaml` — hourly, and when a Cask changes on `main`, runs `brew livecheck` on the tap and groups the KSail CLI and desktop in one release update through `scripts/bump-casks.sh`, with the App token so tap CI runs. Other Casks stay independent.
+- `.github/workflows/bump-casks.yaml` — runs `brew livecheck` hourly or on demand. After a Cask change on `main`, `scripts/cask-update-needed.sh` also starts a check if an open, signed updater PR with auto-merge enabled fell behind. The App token lets tap CI run.
 - `.github/workflows/style-drift.yaml` — runs `brew style` on every Cask on `main` after each merge and daily, and keeps one issue open while any Cask fails.
 - `.github/dependabot.yaml` — daily `github-actions` dependency updates.
 - `scripts/bump-casks.sh` — generates updates with `brew bump-cask-pr --write-only`. The KSail CLI
@@ -30,8 +30,8 @@
   Once the newer pull request is open, it closes the updater's own open pull requests for older
   versions of that Cask, once main has a newer version it closes any still left, and it leaves open
   any that carry someone else's commit. When an open update is behind main, it asks GitHub to merge
-  main into it and carries on from there in the next run; one that conflicts fails the run. The run
-  after each merged Cask does this at once, so two updates opened together both land.
+  main into it and carries on from there in the next run. A conflict fails the run. If a newer
+  release is already available, the updater opens its replacement before closing the older PR.
   Unresolved versions, failed generation, publication or required auto-merge fail the run.
 - `scripts/changed-casks.sh` — lists the Casks a pull request or merge group adds or modifies, which is what the style gate checks.
 - `scripts/cask-version-order.sh` — refuses a pull request or merge group that moves a changed Cask to an older version than the branch it merges into, or a prerelease over the stable version it precedes; an unreadable version fails. CI runs it as `🔢 Cask version order`, part of the required-checks gate, so a retried older release run cannot downgrade a Cask.
@@ -79,7 +79,7 @@ AI-disclosure line) are defined centrally in the devantler-tech monorepo `AGENTS
 too. **Read them there rather than from a copy** — this section deliberately keeps only what is
 specific to this tap, because a restatement of the shared rules drifts silently as they change.
 
-**The tap bumps Casks itself.** `bump-casks.yaml` runs hourly and after each merged Cask: `brew livecheck` reads each product's
+**The tap bumps Casks itself.** `brew livecheck` reads each product's
 latest GitHub release. KSail's CLI and desktop share one `bump-ksail-<version>` PR titled
 `chore(cask): update KSail CLI and desktop to v<version>`; both resolve the same release and are
 generated before either is published. Other Casks keep one `bump-<cask>-<version>` PR each. Retries

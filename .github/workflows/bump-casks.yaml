@@ -9,8 +9,7 @@ name: 🍺 Bump Casks
 on:
   schedule:
     - cron: "41 * * * *"
-  # A merged Cask leaves any other open update behind main, where it cannot merge. Running again right
-  # away brings it up to date before a newer release replaces it.
+  # A merged Cask can leave a second update behind main. Only run Homebrew if one is waiting.
   push:
     branches: [main]
     paths: ["Casks/**"]
@@ -47,15 +46,25 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Check for a waiting Cask update
+        id: updates
+        env:
+          GH_TOKEN: ${{ steps.generate-token.outputs.token }}
+        run: |
+          needed="$(bash scripts/cask-update-needed.sh "$GITHUB_REPOSITORY" "$GITHUB_EVENT_NAME")"
+          echo "needed=$needed" >> "$GITHUB_OUTPUT"
       - name: ⬆️ Update Homebrew
+        if: steps.updates.outputs.needed == 'true'
         run: brew update --quiet
       - name: 🍺 Tap and trust this tap
+        if: steps.updates.outputs.needed == 'true'
         # Homebrew refuses to load Casks from an untrusted tap.
         run: |
           set -euo pipefail
           brew tap devantler-tech/tap
           brew trust --tap devantler-tech/tap
       - name: ⬆️ Bump outdated Casks
+        if: steps.updates.outputs.needed == 'true'
         env:
           GH_TOKEN: ${{ steps.generate-token.outputs.token }}
           HOMEBREW_GITHUB_API_TOKEN: ${{ steps.generate-token.outputs.token }}

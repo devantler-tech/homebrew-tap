@@ -78,3 +78,6 @@ Casks are updated from each product's latest GitHub release by the scheduled
 `bump-casks.yaml` workflow: do not hand-edit versions or checksums. Repository conventions and release-gate details live in
 [AGENTS.md](AGENTS.md). The tap is [Apache-2.0 licensed](LICENSE); installed
 products have their own licenses.
+
+[Devantler Tech](https://devantler.tech/projects/) maintains this tap. See the
+project catalogue for its other tools and examples of its work.

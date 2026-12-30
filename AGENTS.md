@@ -91,8 +91,8 @@ A bump PR points at a release GitHub already lists as latest, so it is never a d
 
 **Recommended local validation before any PR:** CI runs `brew audit --strict --online` and the check-only `style-casks` gate and blocks on both — still validate locally first: `brew style ./Casks/<cask>.rb` and `brew audit --strict --online --cask <cask>` if `brew` is available; else `ruby -c Casks/<cask>.rb` + a careful read.
 
-**Task menu** (minimal; usually nothing to do):
-- **Triage** new issues/PRs; one insightful comment on the oldest un-commented item (e.g. an install-failure report → investigate the Cask).
+**Maintenance tasks:**
+- **Triage** new issues/PRs (e.g. an install-failure report → investigate the Cask).
 - **Cask hygiene** (clear, low-risk only): deprecated Homebrew DSL, broken `homepage`/`url`, bad `desc`/license, lint/style failures, dead Casks, README-table drift → draft PR. NOT speculative version bumps.
 - **CI/workflow health:** keep the tap's CI green and tidy.
 - **Maintain your own PRs:** fix CI you caused, resolve conflicts.

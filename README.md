@@ -6,7 +6,7 @@ It does not create Kubernetes clusters or deploy the game when you add the tap.
 
 | Cask                                                             | What you get                                  | Platforms declared by the Cask               |
 |------------------------------------------------------------------|-----------------------------------------------|----------------------------------------------|
-| [bookkeeper](https://github.com/devantler-tech/bookkeeper)     | Supplier invoice import to Numina             | macOS Apple Silicon and Intel; Linux arm64 and amd64 |
+| [bookkeeper](https://github.com/devantler-tech/bookkeeper)       | Supplier invoice import to Numina             | macOS and Linux, arm64 and amd64             |
 | [ksail](https://github.com/devantler-tech/ksail)                 | Kubernetes cluster/workload command-line tool | macOS Apple Silicon; Linux arm64 and amd64   |
 | [ksail-desktop](https://github.com/devantler-tech/ksail)         | Native KSail desktop app                      | macOS Apple Silicon                          |
 | [world-at-ruin](https://github.com/devantler-tech/world-at-ruin) | World at Ruin desktop game                    | macOS Apple Silicon and Intel, universal app |

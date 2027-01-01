@@ -200,8 +200,8 @@ jobs:
     # any of them refuses the whole tap: a generated ksail Cask with no macOS-Intel `url` broke
     # `brew tap devantler-tech/tap` on every Mac (devantler-tech/ksail#7034). audit-casks and
     # style-casks judge only the runner's own platform, so this job reads the whole tap with every
-    # OS and architecture simulated. Both the offline load and the Bookkeeper smoke test run on
-    # drafts. The smoke test installs the published release when its Cask changes.
+    # OS and architecture simulated. The Bookkeeper smoke test installs the published release
+    # when its Cask or CI validation changes, including on drafts.
     runs-on: macos-latest
     permissions:
       contents: read # checkout
@@ -298,41 +298,11 @@ jobs:
         env:
           SMOKE_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
           SMOKE_HEAD: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
-          SMOKE_MANIFEST: ${{ runner.temp }}/cask-smoke-scope
-          # Homebrew was updated above. Keep the newly linked tap at the checked-out revision.
-          HOMEBREW_NO_AUTO_UPDATE: "1"
-        run: |
-          set -euo pipefail
-          bash scripts/changed-casks.sh "$SMOKE_BASE" "$SMOKE_HEAD" "$SMOKE_MANIFEST"
-          scope="$(cat "$SMOKE_MANIFEST")"
-          if ! grep -Fqx 'Casks/bookkeeper.rb' <<< "$scope"; then
-            echo "Bookkeeper Cask did not change."
-            exit 0
-          fi
-          tap_dir="$(brew --repository)/Library/Taps/devantler-tech/homebrew-tap"
-          if [[ ! "$tap_dir" -ef "$GITHUB_WORKSPACE" ]]; then
-            echo "::error::The tap must point to the workflow checkout."
-            exit 1
-          fi
-          binary="$(brew --prefix)/bin/bookkeeper"
-          if [[ -e "$binary" || -L "$binary" ]]; then
-            echo "::error::The Bookkeeper binary path must be empty before installation."
-            exit 1
-          fi
-          brew install --cask devantler-tech/tap/bookkeeper
-          if ! help_output="$("$binary" --help 2>&1)"; then
-            echo "::error::The installed Bookkeeper failed to run with --help."
-            exit 1
-          fi
-          if ! grep -Eq '(^|[[:blank:]])collect-vouchers([[:blank:]]|$)' <<< "$help_output"; then
-            echo "::error::Bookkeeper help is missing the collect-vouchers command."
-            exit 1
-          fi
+        run: bash scripts/smoke-bookkeeper.sh "$SMOKE_BASE" "$SMOKE_HEAD"
 
   test-scripts:
     name: 🧪 Test scripts
-    # Hermetic (no network, no Homebrew) regression tests for repository scripts (e.g. bump-casks.sh).
-    # Runs on Linux on every PR.
+    # Runs the hermetic repository script tests and the scoped Bookkeeper install on Linux.
     runs-on: ubuntu-latest
     permissions:
       contents: read # checkout
@@ -340,10 +310,11 @@ jobs:
       - name: 🔒 Harden runner
         uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with:
-          egress-policy: audit # the test needs no network; audit matches the repo's other jobs
+          egress-policy: audit # the install smoke test downloads the release asset
       - name: 📥 Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0 # the smoke test scope needs the base/head merge base
           persist-credentials: false # read-only job; never pushes
       - name: 🧪 Run script tests
         run: |
@@ -351,6 +322,12 @@ jobs:
           for test_script in test/*.test.sh; do
             bash "$test_script"
           done
+      - name: 🧪 Install and smoke-test Bookkeeper on Linux
+        env:
+          SMOKE_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          SMOKE_HEAD: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+        # The Ubuntu image includes Homebrew outside PATH.
+        run: bash scripts/smoke-bookkeeper.sh "$SMOKE_BASE" "$SMOKE_HEAD" /home/linuxbrew/.linuxbrew/bin/brew
 
   cask-version-order:
     name: 🔢 Cask version order

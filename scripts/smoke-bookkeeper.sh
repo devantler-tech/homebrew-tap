@@ -16,7 +16,7 @@ bash scripts/changed-casks.sh "$base_sha" "$head_sha" "$manifest"
 # Scope the smoke test to Bookkeeper and changes to the check itself. The Cask scope
 # already validated both SHAs and their merge base.
 scope="$(cat "$manifest")"
-if ! grep -Fxq 'Casks/bookkeeper.rb' <<< "$scope"; then
+if ! grep -Fxq 'Casks/bookkeeper.rb' <<<"$scope"; then
 	smoke_changes="$(git diff --name-only "$base_sha...$head_sha" -- scripts/smoke-bookkeeper.sh .github/workflows/ci.yaml)"
 	if [[ -z "$smoke_changes" ]]; then
 		echo 'Bookkeeper Cask and smoke check are unchanged.'
@@ -50,7 +50,7 @@ if ! help_output="$("$binary" --help 2>&1)"; then
 	echo '::error::The installed Bookkeeper failed to run with --help.' >&2
 	exit 1
 fi
-if ! grep -Eq '(^|[[:blank:]])collect-vouchers([[:blank:]]|$)' <<< "$help_output"; then
+if ! grep -Eq '(^|[[:blank:]])collect-vouchers([[:blank:]]|$)' <<<"$help_output"; then
 	echo '::error::Bookkeeper help is missing the collect-vouchers command.' >&2
 	exit 1
 fi

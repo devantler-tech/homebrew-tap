@@ -35,6 +35,7 @@
   release is already available, the updater opens its replacement before closing the older PR.
   Unresolved versions, failed generation, publication or required auto-merge fail the run.
 - `scripts/changed-casks.sh` — lists the Casks a pull request or merge group adds or modifies, which is what the style gate checks.
+- `scripts/smoke-bookkeeper.sh` — installs the candidate Bookkeeper Cask and exercises its help command on hosted macOS and Linux when the Cask or its CI validation changes.
 - `scripts/cask-version-order.sh` — refuses a pull request or merge group that moves a changed Cask to an older version than the branch it merges into, or a prerelease over the stable version it precedes; an unreadable version fails. CI runs it as `🔢 Cask version order`, part of the required-checks gate, so a retried older release run cannot downgrade a Cask.
 - `test/*.test.sh` — hermetic regression tests for the scripts above; run on Linux by the `ci.yaml` `🧪 Test scripts` job on every PR.
 
@@ -59,8 +60,9 @@ own platform, but `brew tap` loads every Cask for every OS and architecture and 
 tap when one variant fails to load (devantler-tech/ksail#7034), so `load-casks` runs
 `brew readall --os=all --arch=all devantler-tech/tap` on every pull request, drafts included.
 Homebrew skips a tap it does not trust and still exits 0, so the job trusts the tap explicitly and
-fails on any skip notice. When the Bookkeeper Cask changes, the same job installs it from the
-checkout and runs `bookkeeper --help`. `brew audit` refuses to load a Cask from an untrusted tap, so
+fails on any skip notice. When the Bookkeeper Cask or its CI validation changes, the macOS and
+Linux jobs install it from the checkout and run `bookkeeper --help`. `brew audit` refuses to load
+a Cask from an untrusted tap, so
 `audit-casks` trusts the tap too, and its self-test passes only when the audit itself reports the
 broken fixture's known defect. Every macOS job runs `brew update` first, so audit and style judge
 with current Homebrew rather than whichever version the runner image bundles (#2039). Validate

@@ -37,6 +37,22 @@ information is not proof that an installation or a cluster operation succeeded.
 See Homebrew's [tap-trust guide](https://docs.brew.sh/Tap-Trust) for managing or
 revoking that recorded trust.
 
+### Check the KSail archive on Apple Silicon
+
+With the GitHub CLI, you can download the archive and check it before trusting or installing the
+cask. In an empty directory, use the `version` and `sha256 arm:` values from the
+[KSail cask you reviewed](Casks/ksail.rb). This example uses KSail 8.0.0:
+
+```sh
+version=8.0.0
+checksum=72e93a5c3833d9a7dd8261cdab621256532fc25de085948cd8032331cfa2dbfd
+archive="ksail_${version}_darwin_arm64.tar.gz"
+gh release download "v${version}" --repo devantler-tech/ksail --pattern "$archive" &&
+  printf '%s  %s\n' "$checksum" "$archive" | shasum -a 256 -c
+```
+
+Continue with installation only if the archive reports `OK`.
+
 ## Install the tool you want
 
 These commands download release artifacts and change your local installation.

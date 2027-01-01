@@ -356,7 +356,7 @@ jobs:
 
   mega-linter:
     name: MegaLinter
-    uses: devantler-tech/.github/.github/workflows/validate-megalinter.yaml@80621c39a589072599a43d4813b5174a262a1e44 # v28.22.10
+    uses: devantler-tech/.github/.github/workflows/validate-megalinter.yaml@2f1d8b8af5a6b96fdc640cd04321dc7c09e9d4f7 # v28.22.14
     permissions:
       contents: read
     with:
@@ -379,7 +379,7 @@ jobs:
       actions: read
     steps:
       - name: ✅ Aggregate job checks
-        uses: devantler-tech/.github/actions/aggregate-job-checks@80621c39a589072599a43d4813b5174a262a1e44 # v28.22.10
+        uses: devantler-tech/.github/actions/aggregate-job-checks@2f1d8b8af5a6b96fdc640cd04321dc7c09e9d4f7 # v28.22.14
         with:
           check-workflow-startup: "true"
           # A draft can skip the online audit. Every change must have a successful lint scan.

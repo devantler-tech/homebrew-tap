@@ -6,6 +6,7 @@ It does not create Kubernetes clusters or deploy the game when you add the tap.
 
 | Cask                                                             | What you get                                  | Platforms declared by the Cask               |
 |------------------------------------------------------------------|-----------------------------------------------|----------------------------------------------|
+| [bookkeeper](https://github.com/devantler-tech/bookkeeper)     | Supplier invoice import to Numina             | macOS Apple Silicon and Intel; Linux arm64 and amd64 |
 | [ksail](https://github.com/devantler-tech/ksail)                 | Kubernetes cluster/workload command-line tool | macOS Apple Silicon; Linux arm64 and amd64   |
 | [ksail-desktop](https://github.com/devantler-tech/ksail)         | Native KSail desktop app                      | macOS Apple Silicon                          |
 | [world-at-ruin](https://github.com/devantler-tech/world-at-ruin) | World at Ruin desktop game                    | macOS Apple Silicon and Intel, universal app |
@@ -59,7 +60,7 @@ These commands download release artifacts and change your local installation.
 Run only the one for the product you intend to install, on a supported platform:
 
 Before installing, inspect the [Cask definitions](Casks/) and each product's release.
-On macOS these Casks remove `com.apple.quarantine` after installation, bypassing the
+On macOS the KSail and World at Ruin Casks remove `com.apple.quarantine` after installation, bypassing the
 normal quarantine-triggered Gatekeeper assessment. Consider that side effect and
 Homebrew's [security model](https://docs.brew.sh/Homebrew-Security-and-Supply-Chain#casks-have-a-different-trust-model)
 before trusting or installing a package.
@@ -70,10 +71,20 @@ brew install --cask devantler-tech/tap/ksail-desktop
 brew install --cask devantler-tech/tap/world-at-ruin
 ```
 
-For the CLI, `ksail --help` is a useful installation check that does not create a
+For KSail, `ksail --help` checks the installation without creating a
 cluster. Open the desktop apps from Applications. Follow each product's linked
 guide for its runtime dependencies and next steps; installing a package does
 not prove its backend or every feature is available.
+
+After adding the tap, inspect the [Bookkeeper Cask](Casks/bookkeeper.rb) and trust
+it individually. The help command checks the installation without connecting
+to a mailbox or Numina.
+
+```sh
+brew trust --cask devantler-tech/tap/bookkeeper
+brew install --cask devantler-tech/tap/bookkeeper
+bookkeeper --help
+```
 
 To refresh an existing tap, `brew update` updates your Homebrew/tap metadata;
 `brew upgrade --cask devantler-tech/tap/ksail` upgrades that installed product.

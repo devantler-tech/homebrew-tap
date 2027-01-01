@@ -2,10 +2,11 @@
 
 ## Project overview
 
-`devantler-tech/homebrew-tap` is the **Homebrew tap** for devantler-tech tools — installable via `brew tap devantler-tech/tap`. Despite the repo name, it currently distributes **Casks** (not formulas): the `ksail` CLI, the `ksail-desktop` app, and the World at Ruin game. Users install with `brew install --cask devantler-tech/tap/<cask>`.
+`devantler-tech/homebrew-tap` is the **Homebrew tap** for devantler-tech tools — installable via `brew tap devantler-tech/tap`. Its Casks distribute Bookkeeper, the `ksail` CLI, the `ksail-desktop` app, and the World at Ruin game. Users install with `brew install --cask devantler-tech/tap/<cask>`.
 
 ## Structure
 
+- `Casks/bookkeeper.rb` — Cask for the `bookkeeper` CLI (macOS and Linux, amd64 and arm64). Kept up to date by `bump-casks.yaml`.
 - `Casks/ksail.rb` — Cask for the `ksail` CLI binary (macOS arm64, Linux amd64/arm64). Kept up to date by `bump-casks.yaml`.
 - `Casks/ksail-desktop.rb` — Cask for the `KSail.app` desktop app (macOS arm64). Kept up to date by `bump-casks.yaml`.
 - `Casks/world-at-ruin.rb` — Cask for World at Ruin (macOS universal, Apple Silicon and Intel). Kept up to date by `bump-casks.yaml`.
@@ -37,12 +38,11 @@
 - `scripts/cask-version-order.sh` — refuses a pull request or merge group that moves a changed Cask to an older version than the branch it merges into, or a prerelease over the stable version it precedes; an unreadable version fails. CI runs it as `🔢 Cask version order`, part of the required-checks gate, so a retried older release run cannot downgrade a Cask.
 - `test/*.test.sh` — hermetic regression tests for the scripts above; run on Linux by the `ci.yaml` `🧪 Test scripts` job on every PR.
 
-Each Cask carries `version`, `sha256` + `url` pointing at its owning product's GitHub release asset
-(KSail or World at Ruin), a `livecheck` on the product's latest GitHub release
-(`strategy :github_latest`, which never returns a draft or prerelease), a `binary`/`app` stanza, and
-post-install handling that strips the macOS quarantine xattr. The KSail Casks select
-platform-specific assets; World at Ruin uses a universal macOS archive. Start human contributions
-with [CONTRIBUTING.md](CONTRIBUTING.md).
+Each Cask carries `version`, `sha256` and `url` pointing at its product's GitHub release asset,
+a `livecheck` using `strategy :github_latest`, and a `binary` or `app` stanza. Bookkeeper and
+the KSail Casks select platform-specific assets. World at Ruin uses a universal macOS archive.
+The KSail and World at Ruin Casks use post-install handling for macOS quarantine. Bookkeeper
+uses the standard Homebrew install. Start human contributions with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Validation
 
@@ -59,7 +59,8 @@ own platform, but `brew tap` loads every Cask for every OS and architecture and 
 tap when one variant fails to load (devantler-tech/ksail#7034), so `load-casks` runs
 `brew readall --os=all --arch=all devantler-tech/tap` on every pull request, drafts included.
 Homebrew skips a tap it does not trust and still exits 0, so the job trusts the tap explicitly and
-fails on any skip notice. `brew audit` refuses to load a Cask from an untrusted tap, so
+fails on any skip notice. When the Bookkeeper Cask changes, the same job installs it from the
+checkout and runs `bookkeeper --help`. `brew audit` refuses to load a Cask from an untrusted tap, so
 `audit-casks` trusts the tap too, and its self-test passes only when the audit itself reports the
 broken fixture's known defect. Every macOS job runs `brew update` first, so audit and style judge
 with current Homebrew rather than whichever version the runner image bundles (#2039). Validate

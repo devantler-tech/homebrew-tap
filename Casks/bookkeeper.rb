@@ -4,11 +4,11 @@ cask "bookkeeper" do
   arch arm: "arm64", intel: "amd64"
   os macos: "darwin", linux: "linux"
 
-  version "1.5.6"
-  sha256 arm:          "d88382d6985a91b4fd3659b9005eb2f8fe6439b73fd6931173b7313b2c78ae9e",
-         intel:        "d8fd8f96795e379f18fe583d074800fa96a19972029a3e15399cbc0de4327e1f",
-         arm64_linux:  "98a18acb29858b957f3f42b982e1974b1ac9da257659d84a4eb779d9f68a053f",
-         x86_64_linux: "4c39667b8d7c93aa17d84390f14a0b1a077fa3bd954afc436b61619b1ba5120f"
+  version "1.6.0"
+  sha256 arm:          "827cda674f33eaf198d441581fca9c8b5d64b9fde53d00a108b072bf3a366b2a",
+         intel:        "6b240576990a1649e8aba4a1e3d8ef2991c30b50e5f5aecb815153e0611a19e0",
+         arm64_linux:  "b10346534b25d0f02e7ad6dd43d2766de580e12da95c120b8f9a00382ff312a5",
+         x86_64_linux: "9605a84d85edc3bbc46126d2932f80f18aa4fc26f109a0b16bc0490117b69c95"
 
   url "https://github.com/devantler-tech/bookkeeper/releases/download/v#{version}/bookkeeper_#{version}_#{os}_#{arch}.tar.gz"
   name "Bookkeeper"
